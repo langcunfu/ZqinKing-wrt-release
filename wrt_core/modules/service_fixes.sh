@@ -419,6 +419,15 @@ fix_hostapd_muedca_900() {
         return 1
     fi
 
+    # 只在源码树自带该补丁时才覆盖。owrt 分支既无此补丁, mt76 也不发
+    # NL80211_CMD_UPDATE_HE_MUEDCA_PARAMS, 强行注入会因 hostapd 2026.11.06 上下文
+    # 不同只能带 fuzz 落盘, 把 enum nl80211_commands 尾部锚点搅乱, 导致上游
+    # 926-AP-MLD-follow-the-AP-Removal-Timer 的 nl80211_copy.h hunk 失败。
+    if [ ! -f "$patch_dst" ]; then
+        echo "hostapd 上游无 MU-EDCA 补丁, 本分支无该特性, 跳过注入 (900)"
+        return 0
+    fi
+
     echo "正在覆盖注入 hostapd MU-EDCA 补丁 (900, 已加 ifdef 保护)..."
     cp -f "$patch_src" "$patch_dst"
 
