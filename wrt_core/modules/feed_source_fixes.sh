@@ -119,18 +119,52 @@ update_lucky() {
         return 0
     fi
 
-    local latest
-    latest=$(curl -fsS --max-time 20 "https://release.66666.host/" 2>/dev/null | grep -oE 'href="\.?/?v[0-9][A-Za-z0-9._+-]*/"' | grep -oE 'v[0-9][A-Za-z0-9._+-]*' | sed 's/^v//' | sort -V -r | head -n 1)
+    # 版本目录名 (v3.10.0beta) 与包内实际文件名 (3.10.0_wanji/lucky_3.10.0_...)
+    # 不一定一致, 预发布版会丢掉 beta 后缀, 因此 base 需要从版本目录列表里取。
+    local latest="" latest_base=""
+    local root_html versions ordered ver base candidate_ok
+    root_html=$(curl -fsS --max-time 25 "https://release.66666.host/" 2>/dev/null)
+    versions=$(printf '%s\n' "$root_html" | grep -oE 'href="\.?/?v[0-9][A-Za-z0-9._+-]*/"' | grep -oE 'v[0-9][A-Za-z0-9._+-]*' | sed 's/^v//' | sort -u)
+    # 稳定版优先 (纯数字+点), 预发布版 (beta/rc/alpha) 排在其后作为兜底。
+    ordered=$(
+        printf '%s\n' "$versions" | grep -E '^[0-9]+(\.[0-9]+)+$' | sort -V -r
+        printf '%s\n' "$versions" | grep -vE '^[0-9]+(\.[0-9]+)+$' | sort -V -r
+    )
+    ordered=$(printf '%s\n' "$ordered" | sed '/^$/d' | head -n 8)
+
+    for ver in $ordered; do
+        base=""
+        base=$(curl -fsS --max-time 20 "https://release.66666.host/v$ver/" 2>/dev/null \
+            | grep -oE 'href="\./[^"]+_wanji/"' | sed 's/.*\.\///; s/_wanji\/"$//' | head -n 1)
+        [ -n "$base" ] || base="$ver"
+        # 两个架构都必须在源上真实存在, 否则 make 下载阶段会 404 中断编译。
+        candidate_ok=1
+        for arch in arm64 x86_64; do
+            if ! curl -fsI --max-time 20 \
+                "https://release.66666.host/v$ver/${base}_wanji/lucky_${base}_Linux_${arch}_wanji.tar.gz" >/dev/null 2>&1; then
+                candidate_ok=0
+                break
+            fi
+        done
+        if [ "$candidate_ok" = "1" ]; then
+            latest="$ver"
+            latest_base="$base"
+            break
+        fi
+        echo "  wanji v$ver (base=$base) 二进制不可用, 尝试更低版本..."
+    done
+
     if [ -z "$latest" ]; then
         echo "Warning: 探测 lucky wanji 最新版本失败, 回退本地 3.4.1 包兜底。"
         latest="3.4.1"
+        latest_base="3.4.1"
     fi
 
-    echo "正在更新 lucky Makefile 指向 wanji 最新版 v$latest..."
+    echo "正在更新 lucky Makefile 指向 wanji 版本 v$latest (包名 base=$latest_base)..."
     sed -i \
         -e "s/^PKG_VERSION:=.*/PKG_VERSION:=$latest/" \
-        -e "s/^PKG_SOURCE:=.*/PKG_SOURCE:=lucky_\$(PKG_VERSION)_Linux_\$(LUCKY_ARCH)_wanji.tar.gz/" \
-        -e "s#^PKG_SOURCE_URL:=.*#PKG_SOURCE_URL:=https://release.66666.host/v\$(PKG_VERSION)/\$(PKG_VERSION)_wanji#" \
+        -e "s/^PKG_SOURCE:=.*/PKG_SOURCE:=lucky_${latest_base}_Linux_\$(LUCKY_ARCH)_wanji.tar.gz/" \
+        -e "s#^PKG_SOURCE_URL:=.*#PKG_SOURCE_URL:=https://release.66666.host/v${latest}/${latest_base}_wanji#" \
         "$makefile_path"
     sed -i '/^PKG_HASH:=/d' "$makefile_path"
     sed -i "/^PKG_SOURCE_URL:=/a PKG_HASH:=skip" "$makefile_path"
