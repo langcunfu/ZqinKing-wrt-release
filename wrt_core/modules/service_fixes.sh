@@ -12,6 +12,118 @@ update_adguardhome() {
         echo "错误：从 $repo_url 克隆 luci-app-adguardhome 仓库失败" >&2
         exit 1
     fi
+
+    fix_adguardhome_core_arch "$adguardhome_dir"
+}
+
+# 插件自带的在线更新核心脚本用 `opkg info kernel` 的 Architecture 判断架构,
+# 拿到的是 OpenWrt 风格名字 (aarch64_generic / aarch64_cortex-a53 /
+# arm_cortex-a7_neon-vfpv4 ...), 而脚本的 case 只写了 aarch64|arm64,
+# 除 x86_64 外全部落进 `*` 分支报 "不支持的架构"。同时 arm/mipsel/mips64
+# 映射到的资产名也和上游实际发布的 armv7/armv6/mipsle_softfloat 不符。
+# 这里统一归一化为 AdGuardHome 与 upx 各自的资产命名。
+fix_adguardhome_core_arch() {
+    local dir="$1"
+    local f="$dir/root/usr/share/AdGuardHome/update_core.sh"
+
+    [ -f "$f" ] || return 0
+    if grep -q 'adguardhome-core-arch-fix' "$f" 2>/dev/null; then
+        return 0
+    fi
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "  [AdGuardHome] 缺少 python3, 跳过核心更新架构修正" >&2
+        return 0
+    fi
+
+    if python3 - "$f" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as fp:
+    src = fp.read()
+
+get_arch = '''get_arch(){
+	# adguardhome-core-arch-fix: 把 OpenWrt 架构名归一化成上游资产命名
+	local a
+	a="$(opkg info kernel 2>/dev/null | grep Architecture | awk '{print $2}')"
+	[ -z "$a" ] && a="$(apk info --architecture 2>/dev/null)"
+	[ -z "$a" ] && a="$(uname -m)"
+
+	case "$a" in
+	aarch64*|arm64*)         a="arm64";;
+	riscv64*)                a="riscv64";;
+	armeb*)                  a="armeb";;
+	arm_arm1176*)            a="armv6";;
+	arm_arm926*)             a="armv5";;
+	arm*)                    a="armv7";;
+	mips64el*|mips64le*)     a="mips64le";;
+	mips64*)                 a="mips64";;
+	mipsel*|mipsle*)         a="mipsle";;
+	mips*)                   a="mips";;
+	x86_64*|amd64*)          a="amd64";;
+	i386*|i486*|i586*|i686*|x86) a="386";;
+	esac
+	echo "$a"
+}
+'''
+
+detect_arch = '''detect_arch(){
+	Arch="$(get_arch)"
+
+	case "$Arch" in
+	386)      Arch="386";;
+	amd64)    Arch="amd64";;
+	arm64)    Arch="arm64";;
+	armv5)    Arch="armv5";;
+	armv6)    Arch="armv6";;
+	armv7)    Arch="armv7";;
+	mips)     Arch="mips_softfloat";;
+	mipsle)   Arch="mipsle_softfloat";;
+	mips64)   Arch="mips64_softfloat";;
+	mips64le) Arch="mips64le_softfloat";;
+	riscv64)  Arch="riscv64";;
+	*)
+		echo "错误：不支持的架构：$Arch"
+		cleanup 1
+		;;
+	esac
+}
+'''
+
+upx_arch = '''	case "$Archt_upx" in
+	i386|i686|x86|386)   Arch="i386";;
+	x86_64|x86-64|amd64) Arch="amd64";;
+	mipsel|mipsle)       Arch="mipsel";;
+	mips64el|mips64le)   Arch="mipsel";;
+	mips64|mips)         Arch="mips";;
+	arm|armv5*|armv6*|armv7*|armv8*) Arch="arm";;
+	aarch64*|arm64*)     Arch="arm64";;
+	*)
+		echo "upx：不支持的架构 $Archt_upx"
+		return 1
+		;;
+	esac'''
+
+for name, repl in (("get_arch", get_arch), ("detect_arch", detect_arch)):
+    pat = re.compile(r'^' + name + r'\(\)\{.*?^\}\s*$', re.S | re.M)
+    src, count = pat.subn(lambda m: repl, src, count=1)
+    if count != 1:
+        sys.exit("未能替换 %s()" % name)
+
+pat_upx = re.compile(r'case "\$Archt_upx" in.*?esac', re.S)
+src, count = pat_upx.subn(upx_arch, src, count=1)
+if count != 1:
+    sys.exit("未能替换 upx 架构判断")
+
+with open(path, "w", encoding="utf-8") as fp:
+    fp.write(src)
+PY
+    then
+        echo "  已修正 AdGuardHome 核心更新的架构识别 (aarch64_generic 等)"
+    else
+        echo "  [AdGuardHome] 架构修正失败, 在线更新核心仍会报不支持架构" >&2
+    fi
 }
 
 
