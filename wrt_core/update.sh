@@ -103,6 +103,8 @@ stage_pre_install_source_fixes() {
     update_mosdns_deconfig
     fix_quickstart
     fix_quickstart_argon_button
+    fix_quickstart_oaf_entry
+    fix_quickstart_unishare_entry
     update_oaf_deconfig
     add_timecontrol
     add_quickfile

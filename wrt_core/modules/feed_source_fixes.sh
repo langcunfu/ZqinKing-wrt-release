@@ -290,6 +290,38 @@ fix_quickstart() {
 }
 
 
+fix_quickstart_oaf_entry() {
+    # quickstart 的"家长控制"入口跳到 /cgi-bin/luci/admin/services/appfilter,
+    # 而 luci-app-oaf 的 LuCI 菜单是 /admin/services/oaf (oaf.lua:
+    # entry({"admin","services","oaf"}, firstchild(), ...)), 原地址不存在, 点开空白。
+    # 这里改到 OAF 首页; 同时去掉"未装则跳过跳转"的前置条件, 并让首页启动器里的
+    # OAF 图块直接打开 OAF, 不再走 app-meta-oaf 商店安装流程。
+    local js="$(get_custom_feed_worktree_dir)/luci-app-quickstart/htdocs/luci-static/quickstart/app.js"
+    [ -f "$js" ] || return 0
+    grep -q 'admin/services/appfilter' "$js" || return 0
+
+    sed -i 's|&&window\.location\.assign("/cgi-bin/luci/admin/services/appfilter")|;window.location.assign("/cgi-bin/luci/admin/services/oaf")|g' "$js"
+    sed -i 's|{id:"oaf",zh:"家长控制",en:"Parental controls",detail:"应用过滤",detailEn:"App filtering",glyph:"shield",path:"",kind:"app"|{id:"oaf",zh:"家长控制",en:"Parental controls",detail:"应用过滤",detailEn:"App filtering",glyph:"shield",path:"/cgi-bin/luci/admin/services/oaf",kind:"builtin"|g' "$js"
+    echo "已把 quickstart 家长控制入口改为打开 OAF 插件"
+}
+
+
+fix_quickstart_unishare_entry() {
+    # "存储服务"卡片的"统一共享高级配置"指向 /cgi-bin/luci/admin/nas/unishare,
+    # 那是 luci-app-unishare(iStoreOS 统一文件共享) 的页面, 本仓库固件没有该包,
+    # 点开 404。改为打开已有的 luci-app-samba4 设置页 admin/services/samba4。
+    # 注意 app.js 里另有一处 unishare 链接只在 features 含 unishare 时才渲染,
+    # 本固件不会出现, 无需处理。
+    local js="$(get_custom_feed_worktree_dir)/luci-app-quickstart/htdocs/luci-static/quickstart/app.js"
+    [ -f "$js" ] || return 0
+    [ -d "$BUILD_DIR/feeds/luci/applications/luci-app-samba4" ] || return 0
+    grep -q 'admin/nas/unishare' "$js" || return 0
+
+    sed -i 's|{href:"/cgi-bin/luci/admin/nas/unishare"}|{href:"/cgi-bin/luci/admin/services/samba4"}|g' "$js"
+    echo "已把 quickstart 统一共享入口指向 samba4 设置页"
+}
+
+
 fix_quickstart_argon_button() {
     # Argon 主题 base.css 对全局 button 设了 height:2.5rem / line-height:1.5rem,
     # 会把 quickstart 里的多行按钮(如"网络接口状态"接口列表)压成一行高度,
