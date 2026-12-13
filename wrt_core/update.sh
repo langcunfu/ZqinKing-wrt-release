@@ -78,6 +78,7 @@ stage_pre_install_source_fixes() {
     update_homeproxy
     fix_default_set
     fix_miniupnpd
+    fix_ttyd_lws5
     update_golang
     change_dnsmasq2full
     fix_mk_def_depends

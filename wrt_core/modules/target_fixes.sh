@@ -12,6 +12,7 @@ fix_default_set() {
     install -Dm544 "$BASE_PATH/patches/992_set-wifi-uci.sh" "$BUILD_DIR/package/base-files/files/etc/uci-defaults/992_set-wifi-uci.sh"
     install -Dm544 "$BASE_PATH/patches/993_usb_mount_script.sh" "$BUILD_DIR/package/base-files/files/etc/uci-defaults/993_usb_mount_script.sh"
     install -Dm544 "$BASE_PATH/patches/994_distfeeds_arch_fix.sh" "$BUILD_DIR/package/base-files/files/etc/uci-defaults/994_distfeeds_arch_fix.sh"
+    install -Dm544 "$BASE_PATH/patches/995_enable_ttyd.sh" "$BUILD_DIR/package/base-files/files/etc/uci-defaults/995_enable_ttyd.sh"
 
     if [ -f "$BUILD_DIR/package/emortal/autocore/files/tempinfo" ]; then
         if [ -f "$BASE_PATH/patches/tempinfo" ]; then
@@ -30,6 +31,22 @@ fix_miniupnpd() {
     if [ -d "$miniupnpd_dir" ] && [ -f "$BASE_PATH/patches/$patch_file" ]; then
         install -Dm644 "$BASE_PATH/patches/$patch_file" "$miniupnpd_dir/patches/$patch_file"
     fi
+}
+
+
+fix_ttyd_lws5() {
+    # libwebsockets 5.x 起 lws_service() 每次只跑一轮事件循环, ttyd 1.7.7 只调一次
+    # 就退出 (日志 Listening on port 后紧跟 lws_context_destroy), 导致 ttyd 不运行、
+    # LuCI 终端与 quickstart 终端卡片全部不可用。仅在树内 lws 为 5.x 时注入补丁。
+    local ttyd_dir="$BUILD_DIR/feeds/packages/utils/ttyd"
+    local lws_makefile="$BUILD_DIR/feeds/packages/libs/libwebsockets/Makefile"
+    local patch_file="100-ttyd-lws5-service-loop.patch"
+
+    [ -d "$ttyd_dir" ] && [ -f "$lws_makefile" ] && [ -f "$BASE_PATH/patches/$patch_file" ] || return 0
+    grep -qE '^PKG_VERSION:=5\.' "$lws_makefile" || return 0
+
+    install -Dm644 "$BASE_PATH/patches/$patch_file" "$ttyd_dir/patches/$patch_file"
+    echo "已注入 ttyd 的 libwebsockets 5.x 事件循环补丁"
 }
 
 

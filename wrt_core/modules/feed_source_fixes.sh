@@ -262,10 +262,18 @@ fix_quickstart() {
     local makefile_path="$(get_custom_feed_worktree_dir)/quickstart/Makefile"
     local url="https://gist.githubusercontent.com/puteulanus/1c180fae6bccd25e57eb6d30b7aa28aa/raw/istore_backend.lua"
     if [ -f "$file_path" ]; then
-        echo "正在修复 quickstart..."
-        if ! curl_retry -fsSL -o "$file_path" "$url"; then
-            echo "错误：从 $url 下载 istore_backend.lua 失败" >&2
-            exit 1
+        # quickstart 0.18.0 起后端 LuCI HTTP API 从 TCP 3038 迁到 Unix socket
+        # /var/run/quickstart/http.sock, 配套前端也已改用 nixio.socketunix。
+        # 上面的 gist 是老的 TCP 3038 版本 (ISTOREOS_PORT = 3038), 覆盖过去会让
+        # 所有接口读取失败 (首页全部"暂不可用"), 仅在老前端上才使用。
+        if grep -q 'http\.sock' "$file_path"; then
+            echo "quickstart 前端已使用 Unix socket 控制器, 跳过旧 TCP 控制器覆盖"
+        else
+            echo "正在修复 quickstart (旧 TCP 控制器)..."
+            if ! curl_retry -fsSL -o "$file_path" "$url"; then
+                echo "错误：从 $url 下载 istore_backend.lua 失败" >&2
+                exit 1
+            fi
         fi
     fi
 
