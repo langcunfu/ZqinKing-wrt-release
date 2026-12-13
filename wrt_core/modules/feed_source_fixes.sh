@@ -290,6 +290,34 @@ fix_quickstart() {
 }
 
 
+fix_quickstart_argon_button() {
+    # Argon 主题 base.css 对全局 button 设了 height:2.5rem / line-height:1.5rem,
+    # 会把 quickstart 里的多行按钮(如"网络接口状态"接口列表)压成一行高度,
+    # 文字互相重叠。在 quickstart 自己的样式表末尾追加更高优先级规则覆盖。
+    [ "$THEME_SET" = "argon" ] || return 0
+    local css="$(get_custom_feed_worktree_dir)/luci-app-quickstart/htdocs/luci-static/quickstart/style.css"
+    [ -f "$css" ] || return 0
+    grep -q 'quickstart-argon-button-fix' "$css" && return 0
+
+    cat >> "$css" <<'CSS'
+
+/* quickstart-argon-button-fix: 覆盖 Argon 主题 base.css 中全局 button 的
+   height:2.5rem / line-height:1.5rem, 避免 quickstart 多行按钮内容重叠。
+   弹窗经 Vue Teleport 挂到 body 上, 不在 #app 内, 需单独列出。 */
+#app button,
+#app .btn,
+.network-dialog-shade button,
+.network-dialog-body button,
+.feature-overlay button {
+    height: auto;
+    line-height: 1.4;
+    min-height: 0;
+}
+CSS
+    echo "已为 quickstart 注入 Argon 按钮高度覆盖样式"
+}
+
+
 update_oaf_deconfig() {
     local conf_path="$(get_custom_feed_worktree_dir)/open-app-filter/files/appfilter.config"
     local uci_def="$(get_custom_feed_worktree_dir)/luci-app-oaf/root/etc/uci-defaults/94_feature_3.0"
