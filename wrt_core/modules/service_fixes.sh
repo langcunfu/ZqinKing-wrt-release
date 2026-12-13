@@ -227,6 +227,40 @@ fix_netfilter_kmod_clash() {
 }
 
 
+# owrt 分支把 nf_conntrack_bridge 拆成独立包 kmod-nf-conntrack-bridge, 并在
+# firewall4 的 DEPENDS 里加了 +kmod-nf-conntrack-bridge, 但 include/netfilter.mk
+# 里旧的 NFT_BRIDGE 归属没删: nf_conntrack_bridge.ko 同时被 kmod-nft-bridge
+# (NFT_BRIDGE 组) 和 kmod-nf-conntrack-bridge (FILES) 认领, 安装阶段 opkg 报
+# check_data_file_clashes: .../lib/modules/x/nf_conntrack_bridge.ko
+# 已由 kmod-nf-conntrack-bridge 提供, 导致 package/install 失败 (Error 255)。
+# 处理: 从 NFT_BRIDGE 组移除该模块, 由独立包提供 (其自带 AutoProbe)。
+fix_nf_conntrack_bridge_dup() {
+    local include_netfilter_mk="$BUILD_DIR/include/netfilter.mk"
+    local netfilter_mk="$BUILD_DIR/package/kernel/linux/modules/netfilter.mk"
+    local firewall4_mk="$BUILD_DIR/package/network/config/firewall4/Makefile"
+
+    [ -f "$include_netfilter_mk" ] || return 0
+    [ -f "$netfilter_mk" ] || return 0
+
+    # 没有独立 kmod 包 (如 main 分支) 时保持原样, 否则会让 nf_conntrack_bridge.ko 没人打包
+    if ! grep -q '^define KernelPackage/nf-conntrack-bridge' "$netfilter_mk"; then
+        return 0
+    fi
+
+    # 没有包依赖独立 kmod 时也不会同时安装, 不存在 clash, 不动
+    if [ -f "$firewall4_mk" ] && ! grep -q '+kmod-nf-conntrack-bridge' "$firewall4_mk"; then
+        return 0
+    fi
+
+    if grep -q 'nf_add,NFT_BRIDGE,CONFIG_NF_CONNTRACK_BRIDGE' "$include_netfilter_mk"; then
+        sed -i '/nf_add,NFT_BRIDGE,CONFIG_NF_CONNTRACK_BRIDGE/d' "$include_netfilter_mk"
+        echo "已修复 nf_conntrack_bridge.ko 归属冲突: 从 NFT_BRIDGE 移除, 保留独立 kmod-nf-conntrack-bridge"
+    else
+        echo "nf_conntrack_bridge.ko 归属冲突已修复 (跳过)"
+    fi
+}
+
+
 install_pbr_cmcc() {
     local pbr_pkg_dir="$BUILD_DIR/package/feeds/packages/pbr"
     local pbr_dir="$pbr_pkg_dir/files/usr/share/pbr"

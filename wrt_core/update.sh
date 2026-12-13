@@ -137,6 +137,9 @@ stage_pre_install_source_fixes() {
     # fix_netfilter_kmod_clash (上游方案: 6.12/6.18 下 kmod-iptables 不装,
     # 模块由 kmod-nf-ipt 打包, 消除重复文件 clash, dae/iptables 功能无损)
     fix_netfilter_kmod_clash
+    # nf_conntrack_bridge.ko 双包归属冲突 (owrt 分支 firewall4 同时依赖
+    # kmod-nft-bridge 与独立 kmod-nf-conntrack-bridge 时 opkg 报文件冲突)
+    fix_nf_conntrack_bridge_dup
     # 上游失效补丁清理: VIKINGYFY rockchip/800-hwrng 的修复已合入 6.18.52 主线,
     # 保留会导致所有 rockchip 目标内核补丁应用失败, 构建时禁用。
     disable_stale_hwrng_patch
@@ -170,6 +173,7 @@ stage_post_install_package_fixes() {
     fix_openssl_ktls
     fix_opkg_check
     fix_netfilter_kmod_clash
+    fix_nf_conntrack_bridge_dup
     fix_quectel_cm
     install_pbr_cmcc
     fix_pbr_ip_forward
