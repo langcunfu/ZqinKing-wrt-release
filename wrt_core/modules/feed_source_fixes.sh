@@ -310,14 +310,16 @@ fix_quickstart_unishare_entry() {
     # "存储服务"卡片的"统一共享高级配置"指向 /cgi-bin/luci/admin/nas/unishare,
     # 那是 luci-app-unishare(iStoreOS 统一文件共享) 的页面, 本仓库固件没有该包,
     # 点开 404。改为打开已有的 luci-app-samba4 设置页 admin/services/samba4。
-    # 注意 app.js 里另有一处 unishare 链接只在 features 含 unishare 时才渲染,
-    # 本固件不会出现, 无需处理。
+    # 关键: home-menu 里写的是 {label:...,href:"..."}, href 前不是 '{', 所以
+    # 匹配串不能带 '{', 否则只会改到模板 ref (存储服务卡片的详情链接), 菜单项
+    # 依旧指向 unishare。tips 里那处是 <a href="/cgi-bin/..."> 形式的文案,
+    # 只在 features 含 unishare 时渲染, 本固件不出现, 无需处理。
     local js="$(get_custom_feed_worktree_dir)/luci-app-quickstart/htdocs/luci-static/quickstart/app.js"
     [ -f "$js" ] || return 0
     [ -d "$BUILD_DIR/feeds/luci/applications/luci-app-samba4" ] || return 0
     grep -q 'admin/nas/unishare' "$js" || return 0
 
-    sed -i 's|{href:"/cgi-bin/luci/admin/nas/unishare"}|{href:"/cgi-bin/luci/admin/services/samba4"}|g' "$js"
+    sed -i 's|href:"/cgi-bin/luci/admin/nas/unishare"|href:"/cgi-bin/luci/admin/services/samba4"|g' "$js"
     echo "已把 quickstart 统一共享入口指向 samba4 设置页"
 }
 
